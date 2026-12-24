@@ -45,6 +45,9 @@
 		E76224A12F8C017F00A2F86F /* ParsecBackgroundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76224A02F8C017700A2F86F /* ParsecBackgroundManager.swift */; };
 		E762250B2F8D0A0100A2F86F /* PictureInPictureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E762250A2F8D0A0000A2F86F /* PictureInPictureManager.swift */; };
 		FC16A7AD29A97BDA00BB70A7 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC16A7AC29A97BDA00BB70A7 /* Shared.swift */; };
+		330000000000000000000002 /* InputStateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000001 /* InputStateManager.swift */; };
+		330000000000000000000004 /* JoystickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000003 /* JoystickView.swift */; };
+		330000000000000000000006 /* TouchHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000005 /* TouchHUDView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -103,6 +106,9 @@
 		E76224A02F8C017700A2F86F /* ParsecBackgroundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsecBackgroundManager.swift; sourceTree = "<group>"; };
 		E762250A2F8D0A0000A2F86F /* PictureInPictureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPictureManager.swift; sourceTree = "<group>"; };
 		FC16A7AC29A97BDA00BB70A7 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
+		330000000000000000000001 /* InputStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUD/InputStateManager.swift"; sourceTree = "<group>"; };
+		330000000000000000000003 /* JoystickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUD/JoystickView.swift"; sourceTree = "<group>"; };
+		330000000000000000000005 /* TouchHUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUD/TouchHUDView.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -184,7 +190,10 @@
 				27A923DF29E8E53000F54BDA /* TouchHandlingView.swift */,
 				27A923E129E8FEE900F54BDA /* UIViewControllerWrapper.swift */,
 				27AC751729EA339B00E8CAF7 /* URLImage.swift */,
-				17CD1E022BF07BC3003D2102 /* ViewContainerPatch.swift */,
+				330000000000000000000001 /* InputStateManager.swift */,
+		330000000000000000000003 /* JoystickView.swift */,
+		330000000000000000000005 /* TouchHUDView.swift */,
+		17CD1E022BF07BC3003D2102 /* ViewContainerPatch.swift */,
 			);
 			path = OpenParsec;
 			sourceTree = "<group>";
@@ -327,6 +336,9 @@
 				17EEB91C2BEE62BA00502A3A /* KeyBoardTest.swift in Sources */,
 				17374D412CB8E35D00EDCEE7 /* KeyCodeTranslators.swift in Sources */,
 				271D14F9292E90EB00D7F1D6 /* ParsecView.swift in Sources */,
+		330000000000000000000002 /* InputStateManager.swift in Sources */,
+		330000000000000000000004 /* JoystickView.swift in Sources */,
+		330000000000000000000006 /* TouchHUDView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
