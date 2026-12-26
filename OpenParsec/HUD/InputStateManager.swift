@@ -15,6 +15,35 @@ final class InputStateManager {
     // código de tecla (ParsecKeycode / HID usage) -> conjunto de orígenes activos que la mantienen presionada
     private var pressedKeys: [UInt32: Set<String>] = [:]
     private let lock = NSLock()
+    private var mouseSources: [UInt32: Set<String>] = [:]
+
+    // A HUD hold and a cursor gesture can own the same mouse button.
+    func mouse(_ button: ParsecMouseButton, down: Bool, source: String) {
+        let code = button.rawValue
+        lock.lock()
+        let previous = mouseSources[code] ?? []
+        var next = previous
+        if down { next.insert(source) } else { next.remove(source) }
+        mouseSources[code] = next.isEmpty ? nil : next
+        lock.unlock()
+        guard previous.isEmpty != next.isEmpty else { return }
+        #if DEBUG
+        print("[HUD] mouse \(code) \(down) \(source)")
+        #endif
+        // Keep mouse transitions ordered with keyboard modifiers on the main queue.
+        DispatchQueue.main.async {
+            let info = CParsec.mouseInfo
+            if down && source.hasPrefix("hud") && !info.mousePositionRelative {
+                // With no visible cursor the game's reticle is at the stream center.
+                let center = info.cursorHidden || (info.mouseX <= 1 && info.mouseY <= 1)
+                let x = center ? Int32(CParsec.clientWidth / 2) : info.mouseX
+                let y = center ? Int32(CParsec.clientHeight / 2) : info.mouseY
+                CParsec.sendMouseMessage(button, x, y, true)
+            } else {
+                CParsec.sendMouseClickMessage(button, down)
+            }
+        }
+    }
 
     private init() {}
 
@@ -30,6 +59,9 @@ final class InputStateManager {
         guard wasEmpty else { return }
 
         DispatchQueue.main.async {
+            #if DEBUG
+            print("[HUD] down \(keyCode)")
+            #endif
             CParsec.sendKeyboardMessage(keyCode: keyCode, pressed: true)
         }
     }
@@ -39,7 +71,10 @@ final class InputStateManager {
     func keyUp(keyCode: UInt32, source: String) {
         lock.lock()
         var sources = pressedKeys[keyCode, default: Set()]
-        sources.remove(source)
+        guard sources.remove(source) != nil else {
+            lock.unlock()
+            return
+        }
         if sources.isEmpty {
             pressedKeys.removeValue(forKey: keyCode)
         } else {
@@ -51,6 +86,9 @@ final class InputStateManager {
         guard isLast else { return }
 
         DispatchQueue.main.async {
+            #if DEBUG
+            print("[HUD] up \(keyCode)")
+            #endif
             CParsec.sendKeyboardMessage(keyCode: keyCode, pressed: false)
         }
     }
@@ -60,10 +98,10 @@ final class InputStateManager {
         var keysToRelease: [UInt32] = []
         lock.lock()
         for (keyCode, sources) in pressedKeys where sources.contains(source) {
-            keysToRelease.append(keyCode)
             var updated = sources
             updated.remove(source)
             if updated.isEmpty {
+                keysToRelease.append(keyCode)
                 pressedKeys.removeValue(forKey: keyCode)
             } else {
                 pressedKeys[keyCode] = updated
@@ -85,8 +123,15 @@ final class InputStateManager {
         lock.lock()
         keysToRelease = Array(pressedKeys.keys)
         pressedKeys.removeAll()
+        let mouseCodes = Array(mouseSources.keys)
+        mouseSources.removeAll()
         lock.unlock()
 
+        for code in mouseCodes {
+            DispatchQueue.main.async {
+                CParsec.sendMouseClickMessage(ParsecMouseButton(rawValue: code), false)
+            }
+        }
         for keyCode in keysToRelease {
             DispatchQueue.main.async {
                 CParsec.sendKeyboardMessage(keyCode: keyCode, pressed: false)

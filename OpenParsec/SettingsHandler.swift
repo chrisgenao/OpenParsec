@@ -42,10 +42,10 @@ final class SettingsStore: ObservableObject {
 			"autoConnectOnLaunch": false,
 			"savedZoomEnabled": false,
 			"savedConstantFps": false,
-		"touchHUDEnabled": false,
-		"touchHUDJoystickSide": "left",
-		"touchHUDDeadzone": 0.2,
-		"touchHUDSensitivity": 1.0
+			"touchHUDEnabled": false,
+			"touchHUDJoystickSide": "left",
+			"touchHUDDeadzone": 0.2,
+			"touchHUDSensitivity": 1.0
 		])
 		// values saved back when saving was off would now always apply
 		if defaults.object(forKey: "saveSessionSettings") as? Bool == false {

@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import ParsecSDK
 
 /// Código de tecla WASD según KeyCodeTranslators.swift (HID usage del SDK de Parsec).
@@ -25,9 +26,7 @@ enum JoystickDirection: Int, CaseIterable {
     case northWest
 }
 
-/// Vista del joystick táctil. Usa UIKit (no gestos de SwiftUI) para soportar
-/// multitouch independiente y permitir que toques fuera de su área activa
-/// pasen al streaming debajo.
+/// UIKit mantiene el mismo dedo aunque salga del círculo.
 final class JoystickBaseView: UIView {
 
     // MARK: - Configuración
@@ -43,7 +42,12 @@ final class JoystickBaseView: UIView {
 
     // MARK: - Estado
 
-    private var activeTouch: UITouch?
+    var floating = false
+    var trackingThumb: Bool { finger != nil }
+    var onCancel: (() -> Void)?
+    private var sprinting = false
+    private var finger: UITouch?
+    private var lastTouchLocation: CGPoint = .zero
     private var baseCenter: CGPoint = .zero
     private var baseRadius: CGFloat = 0
     private var knobRadius: CGFloat = 0
@@ -69,12 +73,13 @@ final class JoystickBaseView: UIView {
     private func setup() {
         isUserInteractionEnabled = true
         isMultipleTouchEnabled = true
-        exclusiveTouch = false   // permitir multitouch con otros controles (botones, etc.)
+        isExclusiveTouch = false   // permitir multitouch con otros controles (botones, etc.)
         backgroundColor = .clear
 
         baseView.backgroundColor = UIColor.white.withAlphaComponent(0.20)
         baseView.layer.borderWidth = 1
         baseView.layer.borderColor = UIColor.white.withAlphaComponent(0.40).cgColor
+        baseView.isUserInteractionEnabled = false
         addSubview(baseView)
 
         knobView.backgroundColor = UIColor.white.withAlphaComponent(0.60)
@@ -82,6 +87,7 @@ final class JoystickBaseView: UIView {
         knobView.layer.shadowOpacity = 0.3
         knobView.layer.shadowRadius = 4
         knobView.layer.shadowOffset = .zero
+        knobView.isUserInteractionEnabled = false
         addSubview(knobView)
     }
 
@@ -109,86 +115,83 @@ final class JoystickBaseView: UIView {
         )
         knobView.layer.cornerRadius = knobRadius
 
-        if let touch = activeTouch {
-            updateKnob(at: touch.location(in: self))
+        if finger != nil {
+            updateKnob(at: lastTouchLocation)
         } else {
             resetKnob(animated: false)
         }
     }
 
-    // MARK: - Hit testing (passthrough fuera del joystick activo)
-
-    /// Permite que los toques fuera del radio activo pasen al streaming debajo,
-    /// para que el joystick no bloquee otros controles ni el juego.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if activeTouch == nil {
-            let dx = point.x - baseCenter.x
-            let dy = point.y - baseCenter.y
-            let distance = sqrt(dx * dx + dy * dy)
-            // margen de 20 puntos alrededor del radio base para facilitar el agarre
-            if distance > baseRadius + 20 {
-                return nil
-            }
-        }
-        return super.hitTest(point, with: event)
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        hypot(point.x - baseCenter.x, point.y - baseCenter.y) <= baseRadius
     }
 
-    // MARK: - Touches (seguimiento independiente de un solo dedo)
-
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard activeTouch == nil, let touch = touches.first else { return }
-        activeTouch = touch
-        updateKnob(at: touch.location(in: self))
+        guard finger == nil, let touch = touches.first(where: { $0.type == .direct }) else { return }
+        if floating, let parent = superview {
+            center = touch.location(in: parent)
+            layoutIfNeeded()
+        }
+        finger = touch
+        knobView.layer.removeAllAnimations()
+        touchesMoved(touches, with: event)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = activeTouch, touches.contains(touch) else { return }
-        updateKnob(at: touch.location(in: self))
+        guard let finger, touches.contains(finger) else { return }
+        lastTouchLocation = finger.location(in: self)
+        updateKnob(at: lastTouchLocation)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = activeTouch, touches.contains(touch) else { return }
-        activeTouch = nil
-        resetKnob()
+        guard let finger, touches.contains(finger) else { return }
+        cancelInput()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard activeTouch != nil else { return }
-        activeTouch = nil
-        resetKnob()
+        if let onCancel { onCancel() } else { cancelInput() }
     }
 
-    // MARK: - Lógica interna
+    func cancelInput() {
+        finger = nil
+        if floating { superview?.setNeedsLayout() }
+        resetKnob()
+    }
 
     private func updateKnob(at location: CGPoint) {
         let dx = location.x - baseCenter.x
         let dy = -(location.y - baseCenter.y)   // invertir Y: arriba es positivo
         let distance = sqrt(dx * dx + dy * dy)
 
-        var normalized = distance / baseRadius
-        if normalized > 1.0 { normalized = 1.0 }
-
-        if normalized < deadzone {
-            setDirection(.center)
+        guard baseRadius > 0 else { return }
+        let normalized = min(1, distance / baseRadius * CGFloat(sensitivity))
+        let threshold = currentDirection == .center ? deadzone : deadzone * 0.8
+        guard distance > 0, normalized >= threshold else {
+            resetKnob(animated: false)
             return
         }
-
-        let sens = max(sensitivity, 0.1)
-        normalized = pow(normalized, 1.0 / sens)
 
         var angle = atan2(dx, dy)
         if angle < 0 { angle += 2 * .pi }
 
+        // Raw travel, independent of the sensitivity and the clamped knob.
+        setSprint(distance >= baseRadius * (sprinting ? 1.15 : 1.35))
         let newDirection = directionFromAngle(angle)
         setDirection(newDirection)
 
-        let knobDistance = min(distance, baseRadius - knobRadius)
+        let knobDistance: CGFloat = normalized * (baseRadius - knobRadius)
         let knobX = baseCenter.x + sin(angle) * knobDistance
         let knobY = baseCenter.y - cos(angle) * knobDistance  // desinvertir Y para pantalla
         knobView.center = CGPoint(x: knobX, y: knobY)
     }
 
     private func directionFromAngle(_ angle: CGFloat) -> JoystickDirection {
+        // Mantener el sector actual hasta superar su borde en 4 grados.
+        if currentDirection != .center {
+            let axis = CGFloat(currentDirection.rawValue - 1) * .pi / 4
+            let delta = abs(angle - axis)
+            if min(delta, 2 * .pi - delta) < .pi / 8 + .pi / 45 { return currentDirection }
+        }
         let sector = Int((angle + .pi / 8) / (.pi / 4)) % 8
         switch sector {
         case 0: return .north
@@ -217,10 +220,26 @@ final class JoystickBaseView: UIView {
             InputStateManager.shared.keyDown(keyCode: key.rawValue, source: sourceId)
         }
 
+        #if DEBUG
+        print("[HUD] \(newDirection) WASD=\(activeKeys.map { $0.rawValue }.sorted())")
+        #endif
         onDirectionChanged?(newDirection)
     }
 
+    private func setSprint(_ enabled: Bool) {
+        guard enabled != sprinting else { return }
+        sprinting = enabled
+        if enabled {
+            InputStateManager.shared.keyDown(keyCode: 225, source: sourceId)
+        } else {
+            InputStateManager.shared.keyUp(keyCode: 225, source: sourceId)
+        }
+        knobView.backgroundColor = enabled ? .systemGreen : UIColor.white.withAlphaComponent(0.60)
+        baseView.layer.borderColor = (enabled ? UIColor.systemGreen : UIColor.white.withAlphaComponent(0.40)).cgColor
+    }
+
     private func resetKnob(animated: Bool = true) {
+        setSprint(false)
         let animations = {
             self.knobView.center = self.baseCenter
         }
@@ -235,7 +254,7 @@ final class JoystickBaseView: UIView {
     }
 }
 
-// MARK: - Dirección → teclas (debe ir después de la clase para que directionKeyMap sea visible)
+// MARK: - Dirección → teclas
 
 private let directionKeyMap: [JoystickDirection: Set<WASDKey>] = [
     .north:     [.w],
